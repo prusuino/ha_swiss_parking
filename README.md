@@ -1,7 +1,7 @@
 # Swiss Parking
 
 [![marketplace_badge](https://img.shields.io/badge/Marketplace-Default-41BDF5.svg)](https://hacs.xyz/docs/marketplace/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/prusuino/ha_swiss_parking/blob/main/LICENSE)
 [![Release](https://img.shields.io/github/v/release/prusuino/ha_swiss_parking)](https://github.com/prusuino/ha_swiss_parking/releases)
 [![Validate](https://github.com/prusuino/ha_swiss_parking/actions/workflows/validate.yml/badge.svg)](https://github.com/prusuino/ha_swiss_parking/actions/workflows/validate.yml)
 [![Tests](https://github.com/prusuino/ha_swiss_parking/actions/workflows/tests.yml/badge.svg)](https://github.com/prusuino/ha_swiss_parking/actions/workflows/tests.yml)
@@ -69,7 +69,7 @@ One config entry per city (add the integration again for another city):
 | Entity | Type | Description |
 |---|---|---|
 | `sensor.parking_<city>_<garage>` | Sensor | State = currently free spaces of one car park. Attributes: status (`open` / `closed` / `unknown`, shown translated in the UI), capacity, occupancy %, address, link, coordinates, last update (ISO 8601). |
-| `geo_location.parking_<city>_<garage>` (markers created before 1.3.0 keep their localized id — see [Addressing the map markers](#addressing-the-map-markers)) | Geo-location | One map marker per car park with known coordinates, labeled with the live number of free spaces ("158 free") or "Closed", refreshed in place on every update; the marker goes unavailable while the city's feed is unreachable. State = distance from your Home Assistant home zone (km). Attributes: status label, free, total, address, link, last update (ISO 8601). Zürich's feed contains no coordinates, so Zürich creates sensors only. Frauenfeld reports open surface lots (no open/closed state). |
+| `geo_location.parking_<city>_<garage>` (markers created before 1.3.0 keep their localized id — see [Addressing the map markers](https://github.com/prusuino/ha_swiss_parking#addressing-the-map-markers)) | Geo-location | One map marker per car park with known coordinates, labeled with the live number of free spaces ("158 free") or "Closed", refreshed in place on every update; the marker goes unavailable while the city's feed is unreachable. State = distance from your Home Assistant home zone (km). Attributes: status label, free, total, address, link, last update (ISO 8601). Zürich's feed contains no coordinates, so Zürich creates sensors only. Frauenfeld reports open surface lots (no open/closed state). |
 
 Data refreshes every 2 minutes (P+Rail: every 30 minutes). Garages appearing in or disappearing from a feed are picked up automatically.
 
@@ -172,7 +172,7 @@ The integration declares **Bronze** on the [Home Assistant integration quality s
 
 ## Data sources & license
 
-See [NOTICE.md](NOTICE.md) for the per-city data sources and their attribution requirements. The integration sets the appropriate `attribution` attribute on every entity. For Bern, the operator requires a link to [www.parking-bern.ch](https://www.parking-bern.ch) — the integration carries it as an entity attribute; please keep it visible if you republish the data. The St. Gallen data is licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): it may not be used commercially.
+See [NOTICE.md](https://github.com/prusuino/ha_swiss_parking/blob/main/NOTICE.md) for the per-city data sources and their attribution requirements. The integration sets the appropriate `attribution` attribute on every entity. For Bern, the operator requires a link to [www.parking-bern.ch](https://www.parking-bern.ch) — the integration carries it as an entity attribute; please keep it visible if you republish the data. The St. Gallen data is licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): it may not be used commercially.
 
 ## Disclaimer
 
@@ -180,7 +180,7 @@ This is an unofficial integration, not affiliated with, endorsed by, or supporte
 
 ## License
 
-[MIT](LICENSE) — the license covers this integration's code only, not the data provided by the sources.
+[MIT](https://github.com/prusuino/ha_swiss_parking/blob/main/LICENSE) — the license covers this integration's code only, not the data provided by the sources.
 
 ## Support
 
