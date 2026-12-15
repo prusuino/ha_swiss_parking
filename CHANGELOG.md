@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.1 — 2026-12-15
+
+- **README rewritten.** Short highlights at the top, the features as chapters of their own before the installation, then automations and troubleshooting. All links are full links, so they also work where the README is shown outside GitHub.
+- Nothing changes in how the integration works.
+
 ## 1.9.0 — 2026-11-25
 
 - **New city: St. Gallen.** 14 car parks with free spaces, capacity, status and map markers, from the city's open data portal, which publishes the parking-guidance data again (PLS Parkleitsystem St.Gallen AG, CC BY-NC 4.0: no commercial use). Add the integration again and pick St. Gallen. An area the system does not count (currently Spelteriniplatz) has no number.
