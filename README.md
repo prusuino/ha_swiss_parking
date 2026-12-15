@@ -24,27 +24,9 @@ A Home Assistant custom integration that shows the live number of free parking s
 - **Honest about age**: a record older than 24 hours is not shown as live, and every city reports its last update in the same ISO 8601 form.
 - **Set up in a minute**: pick a city, the feed is probed before the entry is created; German, English, French and Italian; diagnostics download.
 
-## Related integrations
+![Example dashboard for Zurich with the free spaces per car park, a ranking and the history of the last 24 hours](docs/dashboard.png)
 
-More Home Assistant integrations from the same author:
-
-- [Swiss Waters](https://github.com/prusuino/ha_swiss_waters) — live water temperature, water level, discharge and flood danger levels of Swiss rivers and lakes
-- [Swiss Charging Stations](https://github.com/prusuino/ha_swiss_charging_stations) — real-time availability and prices of public EV charging stations in Switzerland
-- [Austrian Charging Stations](https://github.com/prusuino/ha_austrian_charging_stations) — real-time availability of public EV charging stations in Austria
-- [Swiss Transport](https://github.com/prusuino/ha_swiss_transport) — live public-transport departure boards and saved connections
-- [Swiss Electricity Price](https://github.com/prusuino/ha_swiss_electricity_price) — electricity tariffs of any Swiss grid operator (ElCom)
-- [Swiss Solar Reference Price](https://github.com/prusuino/ha_swiss_solar_reference_price) — the Swiss solar reference market price (SFOE)
-- [Swiss Earthquakes](https://github.com/prusuino/ha_swiss_earthquakes) — recent Swiss earthquakes on the built-in map
-- [Swiss Public Alerts](https://github.com/prusuino/ha_swiss_public_alerts) — official Swiss public alerts (Alertswiss) with home-location matching
-- [Swiss Avalanche Bulletin](https://github.com/prusuino/ha_swiss_avalanche_bulletin) — the official SLF avalanche bulletin for your location
-- [Innoxel Master 3](https://github.com/prusuino/ha_innoxel_master3) — local control of the Innoxel Master 3 home-automation system
-- [Swiss Hail Protection](https://github.com/prusuino/ha_swiss_hail_protection) — Swiss hail warnings for your blinds: the official VKF hail-protection signal or the MeteoSwiss hail radar around your location
-- [Swiss Lottery](https://github.com/prusuino/ha_swiss_lottery) — the latest Swiss Lotto, EuroMillions and EuroDreams draws from Swisslos, your tickets checked against every draw, with a dashboard card
-- [Swiss Meteo](https://github.com/prusuino/ha_swiss_meteo) — MeteoSwiss open data: local forecast, live station values, official warnings, pollen, station history and dashboard cards
-- [Swiss Solar Forecast](https://github.com/prusuino/ha_swiss_solar_forecast) — PV production forecast from the MeteoSwiss local forecast and the Sonnendach solar cadastre
-- [Marstek Venus Surplus Control](https://github.com/prusuino/ha_venus_surplus_control) — runs a Marstek Venus battery from PV surplus, also next to an inverter battery
-- [Swiss Shared Mobility](https://github.com/prusuino/ha_swiss_shared_mobility) — shared bikes, e-scooters and cars available near you in Switzerland
-- [RD30 Digital Interface](https://github.com/prusuino/ha_rd30) — 30 contact inputs of an AK MODUL-BUS RD30 over a serial device server
+[![Open in Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=prusuino&repository=ha_swiss_parking&category=integration)
 
 ## Supported cities
 
@@ -62,8 +44,6 @@ There is no national aggregator for parking data in Switzerland — each city pu
 
 ## What it provides
 
-![Example dashboard for Zurich with the free spaces per car park, a ranking and the history of the last 24 hours](docs/dashboard.png)
-
 One config entry per city (add the integration again for another city):
 
 | Entity | Type | Description |
@@ -73,7 +53,7 @@ One config entry per city (add the integration again for another city):
 
 Data refreshes every 2 minutes (P+Rail: every 30 minutes). Garages appearing in or disappearing from a feed are picked up automatically.
 
-### SBB P+Rail
+## SBB P+Rail
 
 Choose **SBB P+Rail** in the list of cities, then the stations you want. Each station gets
 
@@ -84,7 +64,7 @@ Choose **SBB P+Rail** in the list of cities, then the stations you want. Each st
 
 The SBB does not count cars at these car parks: the value is **an estimate**, so there is no number of free spaces. The source file is rebuilt every half hour and holds all stations (under 1 MB per download); the integration picks yours locally. Only stations with an estimate or a forecast are offered. Other stations can be chosen later under **Configure**. An estimate from a file older than three hours is not shown.
 
-### Addressing the map markers
+## Addressing the map markers
 
 Since 1.3.0 a new map marker gets the same fixed, language-independent entity id as its sensor: `geo_location.parking_<city>_<garage>`. Markers that existed before keep the id they have — Home Assistant applies a suggested id only when an entity is first registered — and those ids were derived from the localized name: the same car park is `geo_location.parkhaus_bahnhof_parking` on a German instance and `geo_location.car_park_bahnhof_parking` on an English one (French `geo_location.parking_…`, Italian `geo_location.parcheggio_…`). A card or template written against one of those ids does not carry over to another instance, so do not address markers by entity id — use their `source` attribute, which is always `swiss_parking`:
 
@@ -122,6 +102,26 @@ What does stay the same in every language is a marker's unique id (config entry 
 
 The map markers are hidden from Home Assistant's auto-generated default dashboard (which would draw every `geo_location` entity in the system); a Map card with `geo_location_sources` as above shows them regardless. This only applies when a marker is first created — one you made visible yourself stays visible.
 
+## Automations
+
+The state of a car park's sensor is its number of free spaces, so a numeric trigger is all it takes. Replace the entity id with one of yours.
+
+**A word when a car park is nearly full**:
+
+```yaml
+alias: Car park nearly full
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.parking_bern_bahnhof
+    below: 20
+actions:
+  - action: persistent_notification.create
+    data:
+      message: "Only {{ states('sensor.parking_bern_bahnhof') }} free spaces left."
+```
+
+For a list of all car parks with free spaces, see the template under [Addressing the map markers](https://github.com/prusuino/ha_swiss_parking#addressing-the-map-markers).
+
 ## Language
 
 Device names, the status of a car park and the map labels follow your Home Assistant language — German, English, French, and Italian are supported, with English as the fallback. Every sensor and map marker is named after its car park as the city's feed spells it, below the city's device (for example *Parkhäuser Bern Bahnhof*). Entity ids do not depend on the language.
@@ -154,6 +154,18 @@ The integration is listed in the Marketplace default catalog (formerly the HACS 
 1. **Settings → Devices & services → Swiss Parking**, open the entry's menu (⋮) and choose **Delete**; repeat for every city. The entities, their history, the map markers and the device go with the entry.
 2. Remove the integration itself in the **Marketplace** (or HACS), then restart Home Assistant. With a manual installation, delete `custom_components/swiss_parking` instead.
 
+## Troubleshooting
+
+- **All sensors and markers of a city are unavailable.** The city's feed is unreachable; they recover on the next successful update. After three failed refreshes in a row a notice appears under **Settings → Repairs**.
+- **A car park reports "unknown" instead of a number.** Its record in the feed is older than 24 hours, or, for Basel, Bern, Frauenfeld and St. Gallen, the whole feed has not been updated for more than 60 minutes. The attribute `last_update` shows how old the record is.
+- **Zürich has no map markers.** Zürich's feed contains no coordinates, so there are sensors only.
+- **The map markers are not on my dashboard.** They are hidden from the auto-generated default dashboard; a Map card with `geo_location_sources` shows them (see [Addressing the map markers](https://github.com/prusuino/ha_swiss_parking#addressing-the-map-markers)).
+- **A card or template that names a marker shows nothing on another instance.** Markers created before 1.3.0 have an entity id derived from the localized name; address them by their `source` attribute instead (see [Addressing the map markers](https://github.com/prusuino/ha_swiss_parking#addressing-the-map-markers)).
+- **There is no occupancy percentage.** Not every source reports the capacity of every car park; the percentage is only set where it does.
+- **P+Rail shows a percentage and no free spaces.** The value is an estimate, as nothing is counted at these car parks, and an estimate from a file older than three hours is not shown (see [SBB P+Rail](https://github.com/prusuino/ha_swiss_parking#sbb-prail)).
+- **A car park has disappeared.** It is no longer in its city's feed and was removed with its registry entry; it comes back when the feed lists it again.
+- **Something else.** Attach the entry's **Download diagnostics** file to an [issue](https://github.com/prusuino/ha_swiss_parking/issues); look through it first, as entity ids and names stay readable.
+
 ## Quality scale
 
 The integration declares **Bronze** on the [Home Assistant integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/): a config flow with tests, unique ids for every entity, brand images, installation and removal instructions, a connection check before an entry is created, no duplicate entries, runtime data on the config entry, and the other Bronze rules. The tier is self-assessed, as it is for every custom integration; the per-rule status, including what is still open for Silver and Gold, is in `custom_components/swiss_parking/quality_scale.yaml`.
@@ -181,6 +193,28 @@ This is an unofficial integration, not affiliated with, endorsed by, or supporte
 ## License
 
 [MIT](https://github.com/prusuino/ha_swiss_parking/blob/main/LICENSE) — the license covers this integration's code only, not the data provided by the sources.
+
+## Related integrations
+
+More Home Assistant integrations from the same author:
+
+- [Swiss Waters](https://github.com/prusuino/ha_swiss_waters) — live water temperature, water level, discharge and flood danger levels of Swiss rivers and lakes
+- [Swiss Charging Stations](https://github.com/prusuino/ha_swiss_charging_stations) — real-time availability and prices of public EV charging stations in Switzerland
+- [Austrian Charging Stations](https://github.com/prusuino/ha_austrian_charging_stations) — real-time availability of public EV charging stations in Austria
+- [Swiss Transport](https://github.com/prusuino/ha_swiss_transport) — live public-transport departure boards and saved connections
+- [Swiss Electricity Price](https://github.com/prusuino/ha_swiss_electricity_price) — electricity tariffs of any Swiss grid operator (ElCom)
+- [Swiss Solar Reference Price](https://github.com/prusuino/ha_swiss_solar_reference_price) — the Swiss solar reference market price (SFOE)
+- [Swiss Earthquakes](https://github.com/prusuino/ha_swiss_earthquakes) — recent Swiss earthquakes on the built-in map
+- [Swiss Public Alerts](https://github.com/prusuino/ha_swiss_public_alerts) — official Swiss public alerts (Alertswiss) with home-location matching
+- [Swiss Avalanche Bulletin](https://github.com/prusuino/ha_swiss_avalanche_bulletin) — the official SLF avalanche bulletin for your location
+- [Innoxel Master 3](https://github.com/prusuino/ha_innoxel_master3) — local control of the Innoxel Master 3 home-automation system
+- [Swiss Hail Protection](https://github.com/prusuino/ha_swiss_hail_protection) — Swiss hail warnings for your blinds: the official VKF hail-protection signal or the MeteoSwiss hail radar around your location
+- [Swiss Lottery](https://github.com/prusuino/ha_swiss_lottery) — the latest Swiss Lotto, EuroMillions and EuroDreams draws from Swisslos, your tickets checked against every draw, with a dashboard card
+- [Swiss Meteo](https://github.com/prusuino/ha_swiss_meteo) — MeteoSwiss open data: local forecast, live station values, official warnings, pollen, station history and dashboard cards
+- [Swiss Solar Forecast](https://github.com/prusuino/ha_swiss_solar_forecast) — PV production forecast from the MeteoSwiss local forecast and the Sonnendach solar cadastre
+- [Marstek Venus Surplus Control](https://github.com/prusuino/ha_venus_surplus_control) — runs a Marstek Venus battery from PV surplus, also next to an inverter battery
+- [Swiss Shared Mobility](https://github.com/prusuino/ha_swiss_shared_mobility) — shared bikes, e-scooters and cars available near you in Switzerland
+- [RD30 Digital Interface](https://github.com/prusuino/ha_rd30) — 30 contact inputs of an AK MODUL-BUS RD30 over a serial device server
 
 ## Support
 
