@@ -176,18 +176,25 @@ def mark_stale(garages: dict[str, dict], now: datetime, feed_cutoff: bool = True
     garage whose own record is older than STALE_GARAGE_HOURS is withdrawn;
     that cutoff is generous on purpose so that a quiet garage may keep an
     older stamp for hours. A withdrawn garage keeps name, capacity,
-    coordinates and last_update but reports free=None and status unknown."""
+    coordinates and last_update but reports free=None and status unknown.
+
+    One exception where a garage is only re-stamped when something changes: a
+    garage closed for days keeps its old stamp and is still closed, so it
+    keeps that status as long as the feed itself is alive, i.e. any garage of
+    it has a stamp within STALE_GARAGE_HOURS."""
     stamps = {gid: parse_timestamp(garage.get("last_update")) for gid, garage in garages.items()}
     known = [stamp for stamp in stamps.values() if stamp is not None]
     if not known:
         return garages
     feed_dead = feed_cutoff and now - max(known) > timedelta(minutes=STALE_FEED_MINUTES)
     garage_limit = timedelta(hours=STALE_GARAGE_HOURS)
+    keep_closed = not feed_cutoff and now - max(known) <= garage_limit
     for gid, garage in garages.items():
         stamp = stamps[gid]
         if feed_dead or (stamp is not None and now - stamp > garage_limit):
             garage["free"] = None
-            garage["status"] = STATUS_UNKNOWN
+            if not (keep_closed and garage["status"] == STATUS_CLOSED):
+                garage["status"] = STATUS_UNKNOWN
     return garages
 
 

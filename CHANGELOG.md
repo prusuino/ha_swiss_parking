@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.2 — 2026-12-22
+
+- **Fixed: a car park in Zurich that stayed closed for more than a day changed from "closed" to "unknown".** It now stays "closed".
+
 ## 1.9.1 — 2026-12-15
 
 - **README rewritten.** Short highlights at the top, the features as chapters of their own before the installation, then automations and troubleshooting. All links are full links, so they also work where the README is shown outside GitHub.

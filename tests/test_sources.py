@@ -48,6 +48,20 @@ def test_quiet_feed_without_feed_cutoff_keeps_recent_garages():
     assert result["c"]["free"] == 5  # no stamp at all: left alone
 
 
+def test_a_garage_closed_for_days_stays_closed_where_only_changes_are_stamped():
+    days_ago = (NOW - timedelta(days=9)).isoformat()
+
+    def feed(other):
+        return {"a": {**_garage("a", 0, days_ago), "status": STATUS_CLOSED}, "b": _garage("b", 20, other.isoformat())}
+
+    result = mark_stale(feed(NOW - timedelta(hours=3)), NOW, feed_cutoff=False)
+    assert (result["a"]["status"], result["a"]["free"]) == (STATUS_CLOSED, None)
+    # Nothing in the feed has moved for more than a day: it is dead, and says nothing any more.
+    assert mark_stale(feed(NOW - timedelta(hours=30)), NOW, feed_cutoff=False)["a"]["status"] == STATUS_UNKNOWN
+    # Where every publication is stamped, an old stamp is an old record.
+    assert mark_stale(feed(NOW), NOW)["a"]["status"] == STATUS_UNKNOWN
+
+
 def test_no_stamp_anywhere_leaves_the_feed_alone():
     garages = {"a": _garage("a", 10, None)}
     assert mark_stale(garages, NOW) == garages
