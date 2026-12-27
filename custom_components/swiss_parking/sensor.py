@@ -9,9 +9,9 @@ not linger as a "restored" unavailable entity after the next restart."""
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -20,16 +20,19 @@ from homeassistant.util import slugify
 
 from .cleanup import async_remove_entity, async_remove_orphans
 from .const import CITIES, DOMAIN, STATUS_CLOSED, STATUS_UNKNOWN
-from .coordinator import SwissParkingCoordinator
+from .coordinator import SwissParkingConfigEntry, SwissParkingCoordinator
 from .device import device_info
 
 _LOGGER = logging.getLogger(__name__)
 
+# Read-only entities fed by the entry's coordinator: nothing to limit.
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: SwissParkingConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    coordinator: SwissParkingCoordinator = entry.runtime_data
+    coordinator = entry.runtime_data
     known: dict[str, GarageFreeSpacesSensor] = {}
     sensor_class = PrailOccupancySensor if coordinator.is_prail else GarageFreeSpacesSensor
     city_slug = slugify(CITIES[coordinator.city]["name"])
@@ -68,7 +71,7 @@ class GarageFreeSpacesSensor(CoordinatorEntity[SwissParkingCoordinator], SensorE
         self,
         hass: HomeAssistant,
         coordinator: SwissParkingCoordinator,
-        entry: ConfigEntry,
+        entry: SwissParkingConfigEntry,
         garage_id: str,
         city_slug: str,
     ) -> None:
@@ -83,25 +86,21 @@ class GarageFreeSpacesSensor(CoordinatorEntity[SwissParkingCoordinator], SensorE
         # slug is the per-entry discriminator (one config entry per city).
         self.entity_id = f"sensor.parking_{city_slug}_{slugify(self._attr_name)}"
 
-    def _garage(self) -> dict:
+    def _garage(self) -> dict[str, Any]:
         return (self.coordinator.data or {}).get(self._garage_id) or {}
 
     @property
-    def native_value(self):
+    def native_value(self) -> int | None:
         return self._garage().get("free")
 
     @property
-    def icon(self):
-        garage = self._garage()
-        if garage.get("status") == STATUS_CLOSED:
-            return "mdi:garage-lock"
-        free = garage.get("free")
-        if free is not None and free == 0:
-            return "mdi:garage-variant"
-        return "mdi:parking"
+    def icon(self) -> str | None:
+        """Only "closed" is set here: it is an attribute, and icons.json
+        picks an icon by the state (the free spaces) alone."""
+        return "mdi:garage-lock" if self._garage().get("status") == STATUS_CLOSED else None
 
     @property
-    def extra_state_attributes(self):
+    def extra_state_attributes(self) -> dict[str, Any]:
         garage = self._garage()
         total = garage.get("total")
         free = garage.get("free")
@@ -130,15 +129,11 @@ class PrailOccupancySensor(GarageFreeSpacesSensor):
     _unrecorded_attributes = frozenset({"forecast"})
 
     @property
-    def native_value(self):
+    def native_value(self) -> int | None:
         return self._garage().get("occupancy")
 
     @property
-    def icon(self):
-        return "mdi:parking"
-
-    @property
-    def extra_state_attributes(self):
+    def extra_state_attributes(self) -> dict[str, Any]:
         garage = self._garage()
         return {
             "level": garage.get("level") or STATUS_UNKNOWN,

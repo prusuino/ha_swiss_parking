@@ -43,11 +43,15 @@ rules:
   entity-unavailable: done
   integration-owner: done
   log-when-unavailable: done
-  parallel-updates: todo
+  parallel-updates:
+    status: done
+    comment: PARALLEL_UPDATES = 0 on both platforms; sensors and map markers only read their coordinator.
   reauthentication-flow:
     status: exempt
     comment: The open feeds need no credentials.
-  test-coverage: todo
+  test-coverage:
+    status: done
+    comment: Above 95 % of statements and branches; the test workflow fails below that.
 
   # Gold
   devices: done
@@ -76,12 +80,18 @@ rules:
   entity-device-class:
     status: exempt
     comment: Free parking spaces have no matching sensor device class.
-  entity-disabled-by-default: todo
+  entity-disabled-by-default:
+    status: done
+    comment: Every entity is a primary value (the free spaces or the estimated occupancy of one car park, and its map marker); there are no diagnostic or secondary entities to disable. The map markers are hidden from the default dashboard, not disabled.
   entity-translations:
     status: exempt
     comment: Every entity is named after its car park as the city's feed spells it; the device name and the status attribute are translated.
-  exception-translations: todo
-  icon-translations: todo
+  exception-translations:
+    status: done
+    comment: Every UpdateFailed and the error of the voice assistant tool carry a translation key (exceptions in strings.json).
+  icon-translations:
+    status: done
+    comment: The sensor icons are in icons.json, for a full car park by the state 0. Two icons stay in code because icons.json cannot key on them - the lock of a closed car park (closed is an attribute, not the state) and the map marker, whose state is a distance while its icon follows the free spaces.
   reconfiguration-flow:
     status: exempt
     comment: A city entry has no settings; the P+Rail stations are changed in the options.
@@ -91,4 +101,6 @@ rules:
   # Platinum
   async-dependency: done
   inject-websession: done
-  strict-typing: todo
+  strict-typing:
+    status: done
+    comment: mypy in strict mode over the whole integration on every push (the Types workflow).

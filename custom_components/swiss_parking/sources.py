@@ -30,8 +30,10 @@ import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone, tzinfo
 from email.utils import parsedate_to_datetime
+from typing import Any
 
 import aiohttp
+from aiohttp import ClientTimeout
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
@@ -94,19 +96,20 @@ BERN_GARAGES = {
 
 async def _fetch_text(hass: HomeAssistant, url: str) -> str:
     session = async_get_clientsession(hass)
-    async with session.get(url, timeout=FETCH_TIMEOUT_SECONDS) as resp:
+    async with session.get(url, timeout=ClientTimeout(total=FETCH_TIMEOUT_SECONDS)) as resp:
         resp.raise_for_status()
         return await resp.text()
 
 
-async def _fetch_json(hass: HomeAssistant, url: str) -> dict:
+async def _fetch_json(hass: HomeAssistant, url: str) -> dict[str, Any]:
     session = async_get_clientsession(hass)
-    async with session.get(url, timeout=FETCH_TIMEOUT_SECONDS) as resp:
+    async with session.get(url, timeout=ClientTimeout(total=FETCH_TIMEOUT_SECONDS)) as resp:
         resp.raise_for_status()
-        return await resp.json(content_type=None)
+        data: dict[str, Any] = await resp.json(content_type=None)
+        return data
 
 
-def _int_or_none(value) -> int | None:
+def _int_or_none(value: Any) -> int | None:
     try:
         return int(str(value).strip())
     except (TypeError, ValueError):
@@ -124,7 +127,7 @@ def _source_tzinfo() -> tzinfo:
     return dt_util.get_time_zone(SOURCE_TIME_ZONE) or timezone.utc
 
 
-def parse_timestamp(value) -> datetime | None:
+def parse_timestamp(value: Any) -> datetime | None:
     """Parse a source timestamp into an aware datetime; None if it is empty
     or in a format no source is known to use. Accepted: ISO 8601 (Basel,
     Frauenfeld, Winterthur's "+00" offset), RFC 822 (Zürich's RSS pubDate)
@@ -152,7 +155,7 @@ def parse_timestamp(value) -> datetime | None:
     return parsed
 
 
-def _timestamp(value) -> str | None:
+def _timestamp(value: Any) -> str | None:
     """last_update as stored on a garage: ISO 8601 with offset, so templates
     can parse every city the same way; the raw text if it cannot be parsed."""
     parsed = parse_timestamp(value)
@@ -162,7 +165,7 @@ def _timestamp(value) -> str | None:
     return text or None
 
 
-def mark_stale(garages: dict[str, dict], now: datetime, feed_cutoff: bool = True) -> dict[str, dict]:
+def mark_stale(garages: dict[str, dict[str, Any]], now: datetime, feed_cutoff: bool = True) -> dict[str, dict[str, Any]]:
     """Withdraw numbers whose source timestamp is too old to count as live.
 
     Two cutoffs. With feed_cutoff, a feed whose newest record is older than
@@ -198,13 +201,13 @@ def mark_stale(garages: dict[str, dict], now: datetime, feed_cutoff: bool = True
     return garages
 
 
-async def fetch_zurich(hass: HomeAssistant) -> dict[str, dict]:
+async def fetch_zurich(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
     """PLS Stadt Zürich RSS feed (CC-0). Per item: title "Parkhaus Accu /
     Otto-Schütz-Weg", description "open /  164". No capacity, no coords."""
     text = await _fetch_text(hass, ZURICH_URL)
     root = ET.fromstring(text)
 
-    garages: dict[str, dict] = {}
+    garages: dict[str, dict[str, Any]] = {}
     for item in root.iter("item"):
         title = (item.findtext("title") or "").strip()
         description = (item.findtext("description") or "").strip()
@@ -238,12 +241,12 @@ async def fetch_zurich(hass: HomeAssistant) -> dict[str, dict]:
     return garages
 
 
-async def fetch_basel(hass: HomeAssistant) -> dict[str, dict]:
+async def fetch_basel(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
     """Parkleitsystem Basel via the cantonal open data portal (data.bs.ch,
     dataset 100088). JSON with capacity, coordinates, address, and status."""
     data = await _fetch_json(hass, BASEL_URL)
 
-    garages: dict[str, dict] = {}
+    garages: dict[str, dict[str, Any]] = {}
     for entry in data.get("results", []):
         garage_id = entry.get("id2") or entry.get("id") or slugify(entry.get("name") or "")
         if not garage_id:
@@ -267,7 +270,7 @@ async def fetch_basel(hass: HomeAssistant) -> dict[str, dict]:
     return garages
 
 
-async def fetch_winterthur(hass: HomeAssistant) -> dict[str, dict]:
+async def fetch_winterthur(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
     """Parkleitsystem Winterthur via the city's WFS (GML). Fields:
     ms:Name, ms:FreiePlaetze, ms:Kapazitaet, ms:Longitude, ms:Latitude,
     ms:LetzteAktualisierung, ms:UID. No open/closed flag in the feed."""
@@ -275,7 +278,7 @@ async def fetch_winterthur(hass: HomeAssistant) -> dict[str, dict]:
     root = ET.fromstring(text)
     ns = {"ms": "http://mapserver.gis.umn.edu/mapserver"}
 
-    garages: dict[str, dict] = {}
+    garages: dict[str, dict[str, Any]] = {}
     for feature in root.iter("{http://mapserver.gis.umn.edu/mapserver}ParkleitsystemLayer"):
         name = (feature.findtext("ms:Name", namespaces=ns) or "").strip()
         if not name:
@@ -283,9 +286,11 @@ async def fetch_winterthur(hass: HomeAssistant) -> dict[str, dict]:
         garage_id = (feature.findtext("ms:UID", namespaces=ns) or "").strip() or slugify(name)
         free = _int_or_none(feature.findtext("ms:FreiePlaetze", namespaces=ns))
         total = _int_or_none(feature.findtext("ms:Kapazitaet", namespaces=ns))
+        lat: float | None
+        lon: float | None
         try:
-            lat = float(feature.findtext("ms:Latitude", namespaces=ns))
-            lon = float(feature.findtext("ms:Longitude", namespaces=ns))
+            lat = float(feature.findtext("ms:Latitude", namespaces=ns) or "")
+            lon = float(feature.findtext("ms:Longitude", namespaces=ns) or "")
         except (TypeError, ValueError):
             lat = lon = None
         garages[garage_id] = {
@@ -303,7 +308,7 @@ async def fetch_winterthur(hass: HomeAssistant) -> dict[str, dict]:
     return garages
 
 
-async def fetch_bern(hass: HomeAssistant) -> dict[str, dict]:
+async def fetch_bern(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
     """Berner Parkhäuser XML (www.parking-bern.ch/parkdata.xml). Attributes:
     name (mostly P-codes), state ("1" = open), spacecount (-1 = unknown),
     spacefree. Names/coordinates for the codes come from BERN_GARAGES."""
@@ -312,7 +317,7 @@ async def fetch_bern(hass: HomeAssistant) -> dict[str, dict]:
     root = ET.fromstring(text)
     updated = _timestamp(root.get("updated"))
 
-    garages: dict[str, dict] = {}
+    garages: dict[str, dict[str, Any]] = {}
     for parking in root.iter("parking"):
         raw_name = (parking.get("name") or "").strip()
         if not raw_name:
@@ -342,14 +347,14 @@ async def fetch_bern(hass: HomeAssistant) -> dict[str, dict]:
     return garages
 
 
-async def fetch_frauenfeld(hass: HomeAssistant) -> dict[str, dict]:
+async def fetch_frauenfeld(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
     """Stadt Frauenfeld via the cantonal open data portal (data.tg.ch,
     dataset frauenfeld-1). The dataset keeps history, so the query is sorted
     newest-first and only each area's most recent record is used. Open
     surface lots rather than garages — no open/closed state."""
     data = await _fetch_json(hass, FRAUENFELD_URL)
 
-    garages: dict[str, dict] = {}
+    garages: dict[str, dict[str, Any]] = {}
     for entry in data.get("results", []):
         name = (entry.get("name") or "").strip()
         if not name:
@@ -373,13 +378,13 @@ async def fetch_frauenfeld(hass: HomeAssistant) -> dict[str, dict]:
     return garages
 
 
-async def fetch_stgallen(hass: HomeAssistant) -> dict[str, dict]:
+async def fetch_stgallen(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
     """PLS Parkleitsystem St.Gallen AG via the city's open data portal
     (daten.stadt.sg.ch, CC BY-NC 4.0). One record per car park with status,
     capacity and coordinates. Uncounted areas have neither capacity nor count."""
     data = await _fetch_json(hass, STGALLEN_URL)
 
-    garages: dict[str, dict] = {}
+    garages: dict[str, dict[str, Any]] = {}
     for entry in data.get("results", []):
         name = (entry.get("ph_name") or "").strip()
         garage_id = str(entry.get("ph_id") or "").strip() or slugify(name)
@@ -423,7 +428,7 @@ CITY_FETCHERS = {
 FEED_STAMPED_CITIES = frozenset({CITY_BASEL, CITY_BERN, CITY_FRAUENFELD, CITY_STGALLEN})
 
 
-async def async_fetch_city(hass: HomeAssistant, city: str) -> dict[str, dict]:
+async def async_fetch_city(hass: HomeAssistant, city: str) -> dict[str, dict[str, Any]]:
     """Fetch and normalize one city's garages. Raises on network errors;
     a single malformed garage entry is skipped, never fatal. Numbers whose
     source timestamp is too old are withdrawn (see mark_stale)."""

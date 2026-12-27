@@ -3,13 +3,10 @@ from __future__ import annotations
 
 import logging
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .coordinator import SwissParkingCoordinator
+from .coordinator import SwissParkingConfigEntry, SwissParkingCoordinator
 from .issues import async_clear_entry_issues
-
-type SwissParkingConfigEntry = ConfigEntry[SwissParkingCoordinator]
 
 _LOGGER = logging.getLogger(__name__)
 

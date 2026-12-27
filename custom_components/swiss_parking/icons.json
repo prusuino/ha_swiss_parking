@@ -1,0 +1,15 @@
+{
+  "entity": {
+    "sensor": {
+      "free_spaces": {
+        "default": "mdi:parking",
+        "state": {
+          "0": "mdi:garage-variant"
+        }
+      },
+      "estimated_occupancy": {
+        "default": "mdi:parking"
+      }
+    }
+  }
+}

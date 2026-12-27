@@ -12,10 +12,11 @@ executor.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from email.utils import parsedate_to_datetime
 from typing import Any
 
+from aiohttp import ClientTimeout
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
@@ -58,7 +59,7 @@ def _typical_week(forecast: Any) -> dict[tuple[int, int], int]:
     return week
 
 
-def _forecast(week: dict[tuple[int, int], int], now: datetime, zone) -> list[dict[str, Any]]:
+def _forecast(week: dict[tuple[int, int], int], now: datetime, zone: tzinfo) -> list[dict[str, Any]]:
     """The next FORECAST_HOURS of the typical week; hours without a value are left out."""
     start = now.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
     hours = []
@@ -71,14 +72,14 @@ def _forecast(week: dict[tuple[int, int], int], now: datetime, zone) -> list[dic
 
 
 def parse_facilities(
-    raw: bytes, stations: set[str] | None, now: datetime, modified: datetime | None, zone
-) -> dict[str, dict]:
+    raw: bytes, stations: set[str] | None, now: datetime, modified: datetime | None, zone: tzinfo
+) -> dict[str, dict[str, Any]]:
     """Car facilities of the file in the shape of sources.py, plus occupancy,
     level and forecast; `stations` limits it to these ids. Without it, only
     facilities with an estimate or a typical week are returned. A malformed
     facility is skipped. Runs in the executor."""
     stale = modified is not None and now - modified > timedelta(minutes=STALE_PRAIL_MINUTES)
-    facilities: dict[str, dict] = {}
+    facilities: dict[str, dict[str, Any]] = {}
     for feature in json.loads(raw)["features"]:
         try:
             props = feature["properties"]
@@ -120,10 +121,10 @@ def parse_facilities(
     return facilities
 
 
-async def async_fetch_prail(hass: HomeAssistant, stations: set[str] | None = None) -> dict[str, dict]:
+async def async_fetch_prail(hass: HomeAssistant, stations: set[str] | None = None) -> dict[str, dict[str, Any]]:
     """Download the file and reduce it. Raises on network errors."""
     session = async_get_clientsession(hass)
-    async with session.get(PRAIL_URL, timeout=FETCH_TIMEOUT_SECONDS) as resp:
+    async with session.get(PRAIL_URL, timeout=ClientTimeout(total=FETCH_TIMEOUT_SECONDS)) as resp:
         resp.raise_for_status()
         header = resp.headers.get("Last-Modified")
         raw = await resp.read()

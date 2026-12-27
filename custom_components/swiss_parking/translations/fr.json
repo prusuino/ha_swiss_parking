@@ -51,6 +51,17 @@
       "description": "Le flux de stationnement de {city} n'a pas répondu, ou n'a renvoyé aucun parking, lors de plusieurs actualisations consécutives. Vérifie ta connexion internet ; si elle fonctionne, le flux de la ville lui-même est en panne. Les capteurs et les marqueurs de carte restent indisponibles jusque-là et se rétablissent d'eux-mêmes ; cet avis disparaît à la prochaine actualisation réussie."
     }
   },
+  "exceptions": {
+    "feed_unreachable": {
+      "message": "Le flux des parkings de {city} est inaccessible : {error}"
+    },
+    "feed_empty": {
+      "message": "Le flux des parkings de {city} n'a renvoyé aucun parking."
+    },
+    "car_parks_unreadable": {
+      "message": "Les parkings de {city} ne peuvent pas être lus pour le moment."
+    }
+  },
   "device": {
     "city": {
       "name": "Parkings {city}"

@@ -19,7 +19,6 @@ import probatio
 
 from homeassistant.components.homeassistant import async_should_expose
 from homeassistant.components.llm import LLMTools
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -42,6 +41,7 @@ from .const import (
     STATUS_UNKNOWN,
     UPDATE_INTERVAL_MINUTES,
 )
+from .coordinator import SwissParkingConfigEntry
 from .prail import async_fetch_prail
 from .sources import FETCH_ERRORS, async_fetch_city
 
@@ -74,12 +74,12 @@ def _plain(text: str) -> str:
 
 
 @callback
-def _entries(hass: HomeAssistant) -> dict[str, ConfigEntry]:
+def _entries(hass: HomeAssistant) -> dict[str, SwissParkingConfigEntry]:
     return {entry.data[CONF_CITY]: entry for entry in hass.config_entries.async_loaded_entries(DOMAIN)}
 
 
 @callback
-def _exposed(hass: HomeAssistant, assistant: str | None) -> list[ConfigEntry]:
+def _exposed(hass: HomeAssistant, assistant: str | None) -> list[SwissParkingConfigEntry]:
     """What is set up and has a sensor the assistant may see."""
     if assistant is None:
         return []
@@ -94,15 +94,15 @@ def _exposed(hass: HomeAssistant, assistant: str | None) -> list[ConfigEntry]:
     ]
 
 
-async def _read(hass: HomeAssistant, city: str) -> dict[str, dict]:
+async def _read(hass: HomeAssistant, city: str) -> dict[str, dict[str, Any]]:
     """The car parks of a city, or every P+Rail station. A city that is set
     up is read anyway; another one is read now and kept as long as the
     integration would wait until its next read."""
     entry = _entries(hass).get(city)
     if city != CITY_PRAIL and entry is not None and entry.runtime_data.last_update_success:
-        garages: dict[str, dict] = entry.runtime_data.data
+        garages: dict[str, dict[str, Any]] = entry.runtime_data.data
         return garages
-    cache: dict[str, tuple[datetime, dict[str, dict]]] = hass.data.setdefault(_CACHE, {})
+    cache: dict[str, tuple[datetime, dict[str, dict[str, Any]]]] = hass.data.setdefault(_CACHE, {})
     minutes = PRAIL_UPDATE_INTERVAL_MINUTES if city == CITY_PRAIL else UPDATE_INTERVAL_MINUTES
     kept = cache.get(city)
     if kept is not None and dt_util.utcnow() - kept[0] < timedelta(minutes=minutes):
@@ -110,7 +110,12 @@ async def _read(hass: HomeAssistant, city: str) -> dict[str, dict]:
     try:
         garages = await (async_fetch_prail(hass) if city == CITY_PRAIL else async_fetch_city(hass, city))
     except FETCH_ERRORS as err:
-        raise HomeAssistantError(f"The car parks of {CITIES[city]['name']} cannot be read right now") from err
+        raise HomeAssistantError(
+            f"The car parks of {CITIES[city]['name']} cannot be read right now",
+            translation_domain=DOMAIN,
+            translation_key="car_parks_unreadable",
+            translation_placeholders={"city": CITIES[city]["name"]},
+        ) from err
     cache[city] = (dt_util.utcnow(), garages)
     return garages
 

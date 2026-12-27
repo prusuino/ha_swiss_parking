@@ -120,8 +120,10 @@ async def test_a_city_that_is_not_set_up_is_read_and_kept_for_a_moment(hass: Hom
         await _call(hass, city="Basel")
         assert fetch.call_count == 2
     freezer.tick(121)
-    with patch(f"{BASE}llm.async_fetch_city", side_effect=ValueError("garbled")), pytest.raises(HomeAssistantError, match="Basel"):
+    with patch(f"{BASE}llm.async_fetch_city", side_effect=ValueError("garbled")), pytest.raises(HomeAssistantError) as error:
         await _call(hass, city="Basel")
+    assert str(error.value) == "The car parks of Basel cannot be read right now"  # what the model reads
+    assert error.value.translation_key == "car_parks_unreadable"
 
 
 async def test_a_town_without_a_guidance_system(hass: HomeAssistant, bern) -> None:

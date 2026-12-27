@@ -6,6 +6,8 @@ from the translation files.
 """
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.core import HomeAssistant
 
 STRINGS = {
@@ -35,7 +37,7 @@ def _lang(hass: HomeAssistant) -> str:
     return language if language in ("de", "en", "fr", "it") else "en"
 
 
-def t(key: str, hass: HomeAssistant, **kwargs) -> str:
+def t(key: str, hass: HomeAssistant, **kwargs: Any) -> str:
     texts = STRINGS.get(key, {})
     text = texts.get(_lang(hass)) or texts.get("en") or key
     return text.format(**kwargs) if kwargs else text

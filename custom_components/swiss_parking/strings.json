@@ -51,6 +51,17 @@
       "description": "The parking feed of {city} has not answered, or returned no car parks, for several refreshes in a row. Check your internet connection; if it is fine, the city's feed itself is down. The sensors and map markers stay unavailable until then and recover on their own; this notice disappears with the next successful refresh."
     }
   },
+  "exceptions": {
+    "feed_unreachable": {
+      "message": "The parking feed of {city} could not be reached: {error}"
+    },
+    "feed_empty": {
+      "message": "The parking feed of {city} returned no car parks."
+    },
+    "car_parks_unreadable": {
+      "message": "The car parks of {city} cannot be read right now."
+    }
+  },
   "device": {
     "city": {
       "name": "Car parks {city}"

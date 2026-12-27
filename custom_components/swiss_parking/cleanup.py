@@ -1,10 +1,13 @@
 """Removal of entities whose garage has left the city's feed."""
 from __future__ import annotations
 
-from homeassistant.config_entries import ConfigEntry
+from collections.abc import Iterable
+
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import Entity
+
+from .coordinator import SwissParkingConfigEntry
 
 
 async def async_remove_entity(hass: HomeAssistant, entity: Entity) -> None:
@@ -27,7 +30,9 @@ async def async_remove_entity(hass: HomeAssistant, entity: Entity) -> None:
 
 
 @callback
-def async_remove_orphans(hass: HomeAssistant, entry: ConfigEntry, domain: str, garage_ids) -> None:
+def async_remove_orphans(
+    hass: HomeAssistant, entry: SwissParkingConfigEntry, domain: str, garage_ids: Iterable[str]
+) -> None:
     """At setup: drop the registry rows of this entry's `domain` entities whose
     car park is no longer in the feed. The in-memory diffing above only sees
     car parks that leave while Home Assistant runs; one that left while it was

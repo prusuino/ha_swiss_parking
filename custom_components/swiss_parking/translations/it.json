@@ -51,6 +51,17 @@
       "description": "Il feed dei parcheggi di {city} non ha risposto, o non ha restituito alcun parcheggio, per diversi aggiornamenti consecutivi. Controlla la connessione internet; se funziona, è il feed della città stesso a essere guasto. I sensori e i marcatori sulla mappa restano non disponibili fino ad allora e si ripristinano da soli; questo avviso scompare con il prossimo aggiornamento riuscito."
     }
   },
+  "exceptions": {
+    "feed_unreachable": {
+      "message": "Il feed dei parcheggi di {city} non è raggiungibile: {error}"
+    },
+    "feed_empty": {
+      "message": "Il feed dei parcheggi di {city} non ha restituito alcun parcheggio."
+    },
+    "car_parks_unreadable": {
+      "message": "I parcheggi di {city} non possono essere letti in questo momento."
+    }
+  },
   "device": {
     "city": {
       "name": "Parcheggi {city}"

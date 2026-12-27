@@ -14,9 +14,9 @@ cleanup.py)."""
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from homeassistant.components.geo_location import GeolocationEvent
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfLength
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -25,18 +25,21 @@ from homeassistant.util.location import distance
 
 from .cleanup import async_remove_entity, async_remove_orphans
 from .const import CITIES, DOMAIN, STATUS_CLOSED
-from .coordinator import SwissParkingCoordinator
+from .coordinator import SwissParkingConfigEntry, SwissParkingCoordinator
 from .device import device_info
 from .localization import t
 
 _LOGGER = logging.getLogger(__name__)
 SOURCE = "swiss_parking"
 
+# Read-only entities fed by the entry's coordinator: nothing to limit.
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: SwissParkingConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    coordinator: SwissParkingCoordinator = entry.runtime_data
+    coordinator = entry.runtime_data
     known: dict[str, GarageEvent] = {}
     attribution = CITIES[coordinator.city]["attribution"]
     city_slug = slugify(CITIES[coordinator.city]["name"])
@@ -97,9 +100,9 @@ class GarageEvent(GeolocationEvent):
         self,
         hass: HomeAssistant,
         coordinator: SwissParkingCoordinator,
-        entry: ConfigEntry,
+        entry: SwissParkingConfigEntry,
         garage_id: str,
-        garage: dict,
+        garage: dict[str, Any],
         attribution: str,
         city_slug: str,
     ) -> None:
@@ -124,7 +127,7 @@ class GarageEvent(GeolocationEvent):
         self._attr_distance = self._distance_from_home(hass, garage)
 
     @staticmethod
-    def _distance_from_home(hass: HomeAssistant, garage: dict) -> float | None:
+    def _distance_from_home(hass: HomeAssistant, garage: dict[str, Any]) -> float | None:
         meters = distance(
             hass.config.latitude,
             hass.config.longitude,
@@ -134,7 +137,7 @@ class GarageEvent(GeolocationEvent):
         return round(meters / 1000, 2) if meters is not None else None
 
     @callback
-    def update_garage(self, garage: dict) -> None:
+    def update_garage(self, garage: dict[str, Any]) -> None:
         """Refresh label/attributes in place on a coordinator update, so the
         map label stays current without recreating the entity."""
         self._garage = garage
@@ -166,7 +169,7 @@ class GarageEvent(GeolocationEvent):
         return t("map_label_free", self._hass_ref, free=free)
 
     @property
-    def icon(self):
+    def icon(self) -> str:
         garage = self._garage
         if garage.get("status") == STATUS_CLOSED:
             return "mdi:garage-lock"
@@ -176,7 +179,7 @@ class GarageEvent(GeolocationEvent):
         return "mdi:parking"
 
     @property
-    def extra_state_attributes(self):
+    def extra_state_attributes(self) -> dict[str, Any]:
         garage = self._garage
         return {
             "status": self._label(),

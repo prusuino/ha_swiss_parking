@@ -6,7 +6,7 @@
 [![Validate](https://github.com/prusuino/ha_swiss_parking/actions/workflows/validate.yml/badge.svg)](https://github.com/prusuino/ha_swiss_parking/actions/workflows/validate.yml)
 [![Tests](https://github.com/prusuino/ha_swiss_parking/actions/workflows/tests.yml/badge.svg)](https://github.com/prusuino/ha_swiss_parking/actions/workflows/tests.yml)
 [![Home Assistant](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fprusuino%2Fha_swiss_parking%2Fmain%2Fhacs.json&query=%24.homeassistant&label=Home%20Assistant&suffix=%2B&color=41BDF5)](https://www.home-assistant.io/)
-[![Quality scale](https://img.shields.io/badge/Quality%20Scale-Bronze-cd7f32.svg)](https://developers.home-assistant.io/docs/core/integration-quality-scale/)
+[![Quality scale](https://img.shields.io/badge/Quality%20Scale-Platinum-e5e4e2.svg)](https://developers.home-assistant.io/docs/core/integration-quality-scale/)
 [![Downloads](https://img.shields.io/github/downloads/prusuino/ha_swiss_parking/total?label=Downloads&color=brightgreen)](https://github.com/prusuino/ha_swiss_parking/releases)
 <a href="https://www.buymeacoffee.com/prusuino"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="20"></a>
 
@@ -119,6 +119,13 @@ It works for all six cities and for every P+Rail station with an estimate, not o
 - **Your own cities and stations.** If you expose one of their sensors to the assistant (**Settings → Voice assistants → Expose**), the language model is told their names, so "is there still room?" works. Without that, they are not passed on. What you ask, and the answers, go to the model you have chosen.
 - **Not without a language model.** Home Assistant's built-in assistant only understands fixed sentences and does not use this.
 
+## Use cases
+
+- **Before you leave**: a dashboard with the car parks near your destination, or the one with the most room in a city.
+- **On the way**: a notification when your usual car park is nearly full, so you drive to another one or take the train.
+- **Park and ride**: the typical occupancy of a station's P+Rail car park over the next 24 hours tells whether the later train still works.
+- **On the map**: the car parks of a city with their number of free spaces (not in Zürich, whose feed has no positions).
+
 ## Automations
 
 The state of a car park's sensor is its number of free spaces, so a numeric trigger is all it takes. Replace the entity id with one of yours.
@@ -185,9 +192,9 @@ The integration is listed in the Marketplace default catalog (formerly the HACS 
 
 ## Quality scale
 
-The integration declares **Bronze** on the [Home Assistant integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/): a config flow with tests, unique ids for every entity, brand images, installation and removal instructions, a connection check before an entry is created, no duplicate entries, runtime data on the config entry, and the other Bronze rules. The tier is self-assessed, as it is for every custom integration; the per-rule status, including what is still open for Silver and Gold, is in `custom_components/swiss_parking/quality_scale.yaml`.
+The integration declares **Platinum** on the [Home Assistant integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/). Bronze: a config flow with tests, unique ids for every entity, brand images, installation and removal instructions, a connection check before an entry is created, no duplicate entries, runtime data on the config entry. Silver on top of it: the sensors and map markers go unavailable and say so in the log while a city's feed cannot be reached, entries unload cleanly, the setup and the P+Rail options are documented, parallel updates are declared, and the tests cover more than 95 % of the code (the test workflow fails below that). Gold on top of that: a device per entry, a diagnostics download, repair notices, car parks that leave a feed removed with their registry entries, device names, attribute values and error messages from the translation files in German, English, French and Italian, the sensor icons in `icons.json` (the lock of a closed car park and the map markers keep the icon that follows their status), and documentation of the data updates, use cases, examples, known limitations and troubleshooting. Every entity is a primary value, so none is disabled by default. Platinum on top of that: no Python dependencies and Home Assistant's own web session for every request, and the whole code is typed and checked by mypy in strict mode on every push. The tier is self-assessed, as it is for every custom integration; the per-rule status is in `custom_components/swiss_parking/quality_scale.yaml`.
 
-## Notes
+## Notes and known limitations
 
 - **Repairs.** When a city's feed has not answered, or returned no car parks, for three refreshes in a row, a notice appears under **Settings → Repairs**; it disappears on its own with the next successful refresh.
 - The Bern feed identifies most garages only by code (P01…P10); the integration maps these to their real names and coordinates as published on the operator's own site.

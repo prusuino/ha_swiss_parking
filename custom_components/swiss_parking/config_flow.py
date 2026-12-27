@@ -6,10 +6,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import voluptuous as vol
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -18,14 +16,20 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import CITIES, CITY_PRAIL, CONF_CITY, CONF_STATIONS, DOMAIN
+from .coordinator import SwissParkingConfigEntry
 from .localization import t
 from .prail import async_fetch_prail
 from .sources import FETCH_ERRORS, async_fetch_city
 
+try:  # Home Assistant 2026.10 and newer validate with probatio
+    import probatio as vol
+except ImportError:  # pragma: no cover - older Home Assistant
+    import voluptuous as vol  # type: ignore[no-redef]
+
 _LOGGER = logging.getLogger(__name__)
 
 
-async def _async_probe_stations(hass: HomeAssistant) -> tuple[dict[str, dict], str | None]:
+async def _async_probe_stations(hass: HomeAssistant) -> tuple[dict[str, dict[str, Any]], str | None]:
     """The P+Rail stations on offer and an error key if there are none."""
     try:
         stations = await async_fetch_prail(hass)
@@ -37,7 +41,7 @@ async def _async_probe_stations(hass: HomeAssistant) -> tuple[dict[str, dict], s
     return stations, None if stations else "no_garages"
 
 
-def _stations_schema(stations: dict[str, dict], default: list[str]) -> vol.Schema:
+def _stations_schema(stations: dict[str, dict[str, Any]], default: list[str]) -> vol.Schema:
     options = [
         SelectOptionDict(value=station_id, label=station["name"])
         for station_id, station in sorted(stations.items(), key=lambda item: item[1]["name"].casefold())
@@ -57,20 +61,20 @@ class SwissParkingConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     def __init__(self) -> None:
-        self._stations: dict[str, dict] = {}
+        self._stations: dict[str, dict[str, Any]] = {}
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+    def async_get_options_flow(config_entry: SwissParkingConfigEntry) -> OptionsFlow:
         return PrailOptionsFlow()
 
     @classmethod
     @callback
-    def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
+    def async_supports_options_flow(cls, config_entry: SwissParkingConfigEntry) -> bool:
         """Only the P+Rail entry has something to choose."""
         return config_entry.data.get(CONF_CITY) == CITY_PRAIL
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
 
         if user_input is not None:
@@ -102,7 +106,7 @@ class SwissParkingConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self._show_cities(errors)
 
-    async def async_step_stations(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_stations(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             if user_input[CONF_STATIONS]:
@@ -116,7 +120,7 @@ class SwissParkingConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="stations", data_schema=_stations_schema(self._stations, []), errors=errors
         )
 
-    def _show_cities(self, errors: dict[str, str]) -> FlowResult:
+    def _show_cities(self, errors: dict[str, str]) -> ConfigFlowResult:
         schema = vol.Schema(
             {
                 vol.Required(CONF_CITY): SelectSelector(
@@ -137,9 +141,9 @@ class PrailOptionsFlow(OptionsFlow):
     """Pick other P+Rail stations."""
 
     def __init__(self) -> None:
-        self._stations: dict[str, dict] = {}
+        self._stations: dict[str, dict[str, Any]] = {}
 
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             if user_input[CONF_STATIONS]:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -23,11 +24,13 @@ from .sources import FETCH_ERRORS, async_fetch_city
 
 _LOGGER = logging.getLogger(__name__)
 
+type SwissParkingConfigEntry = ConfigEntry[SwissParkingCoordinator]
 
-class SwissParkingCoordinator(DataUpdateCoordinator[dict]):
+
+class SwissParkingCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
     """Fetches the garages of the configured city."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    def __init__(self, hass: HomeAssistant, entry: SwissParkingConfigEntry) -> None:
         self.city: str = entry.data[CONF_CITY]
         self.is_prail = self.city == CITY_PRAIL
         self.stations: set[str] = set(entry.options.get(CONF_STATIONS, []))
@@ -42,7 +45,7 @@ class SwissParkingCoordinator(DataUpdateCoordinator[dict]):
         )
         self.issues = IssueReporter(hass, entry.entry_id)
 
-    async def _async_update_data(self) -> dict:
+    async def _async_update_data(self) -> dict[str, dict[str, Any]]:
         city = CITIES[self.city]["name"]
         try:
             if self.is_prail:
@@ -51,9 +54,19 @@ class SwissParkingCoordinator(DataUpdateCoordinator[dict]):
                 garages = await async_fetch_city(self.hass, self.city)
         except FETCH_ERRORS as err:
             self.issues.failure("unreachable", {"city": city})
-            raise UpdateFailed(f"Parking feed for {self.city} unreachable: {err}") from err
+            raise UpdateFailed(
+                f"Parking feed for {self.city} unreachable: {err}",
+                translation_domain=DOMAIN,
+                translation_key="feed_unreachable",
+                translation_placeholders={"city": city, "error": str(err)},
+            ) from err
         if not garages:
             self.issues.failure("unreachable", {"city": city})
-            raise UpdateFailed(f"Parking feed for {self.city} returned no garages")
+            raise UpdateFailed(
+                f"Parking feed for {self.city} returned no garages",
+                translation_domain=DOMAIN,
+                translation_key="feed_empty",
+                translation_placeholders={"city": city},
+            )
         self.issues.clear("unreachable")
         return garages

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Quality scale: Platinum.** The open rules of Silver, Gold and Platinum are met: tests cover more than 95 % of the code, and the whole code is typed and checked by mypy in strict mode on every push. Entities, names, ids, attributes and settings are as before.
+- **Error messages in your language.** When a city's feed cannot be reached or is empty, the entry under *Devices & services* now says so in German, English, French or Italian.
+- **Sensor icons come from the integration's icon file.** They look the same as before (car park, full, closed). Only a template that reads the `icon` attribute of a sensor notices: it is now set only for a closed car park, or where you chose an icon yourself.
+
 ## 1.10.0 — 2026-12-27
 
 - **New: ask your voice assistant for a parking space.** "Which car park in Basel still has room?", "How full is the P+Rail in Olten?" If your assistant uses a language model with access to Assist, it can now look up the car parks of all six cities and every P+Rail station with an estimate, also those you have not set up. Nothing to set up; it needs Home Assistant 2026.10 or newer. What you have set up is only told where you have exposed one of its sensors.
