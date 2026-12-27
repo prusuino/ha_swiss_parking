@@ -23,6 +23,7 @@ A Home Assistant custom integration that shows the live number of free parking s
 - **Follows the city**: car parks that appear in or disappear from a feed are picked up automatically.
 - **Honest about age**: a record older than 24 hours is not shown as live, and every city reports its last update in the same ISO 8601 form.
 - **Set up in a minute**: pick a city, the feed is probed before the entry is created; German, English, French and Italian; diagnostics download.
+- **Ask your voice assistant**: with a language model behind it, it knows which car park still has room ([how it works](https://github.com/prusuino/ha_swiss_parking#voice-assistant)).
 
 ![Example dashboard for Zurich with the free spaces per car park, a ranking and the history of the last 24 hours](docs/dashboard.png)
 
@@ -101,6 +102,22 @@ Since 1.3.0 a new map marker gets the same fixed, language-independent entity id
 What does stay the same in every language is a marker's unique id (config entry + garage id), which is what the entity registry keys on — so renaming a marker or changing its visibility in the registry survives restarts and updates.
 
 The map markers are hidden from Home Assistant's auto-generated default dashboard (which would draw every `geo_location` entity in the system); a Map card with `geo_location_sources` as above shows them regardless. This only applies when a marker is first created — one you made visible yourself stays visible.
+
+## Voice assistant
+
+If your voice assistant uses a language model (one of Home Assistant's conversation integrations for cloud or local models, with **Assist** selected under *Control Home Assistant*), it can look for a parking space by itself, from Home Assistant 2026.10 on. There is nothing to configure. Ask for example:
+
+- "Which car park in Basel still has room?"
+- "How many spaces are free at the Bern railway station car park?"
+- "How full is the P+Rail in Olten usually at eight in the morning?"
+
+It works for all six cities and for every P+Rail station with an estimate, not only for the ones you have set up. Good to know:
+
+- **Other towns are not covered.** The assistant is told so and says it, instead of guessing.
+- **P+Rail is an estimate.** Nothing is counted there, so it gets a percentage and never a number of free spaces.
+- **Sparing.** A city you have not set up is read when you ask and kept for two minutes, the P+Rail file for half an hour.
+- **Your own cities and stations.** If you expose one of their sensors to the assistant (**Settings → Voice assistants → Expose**), the language model is told their names, so "is there still room?" works. Without that, they are not passed on. What you ask, and the answers, go to the model you have chosen.
+- **Not without a language model.** Home Assistant's built-in assistant only understands fixed sentences and does not use this.
 
 ## Automations
 

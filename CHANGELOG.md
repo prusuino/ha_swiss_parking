@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **New: ask your voice assistant for a parking space.** "Which car park in Basel still has room?", "How full is the P+Rail in Olten?" If your assistant uses a language model with access to Assist, it can now look up the car parks of all six cities and every P+Rail station with an estimate, also those you have not set up. Nothing to set up; it needs Home Assistant 2026.10 or newer. What you have set up is only told where you have exposed one of its sensors.
+
 ## 1.9.2 — 2026-12-22
 
 - **Fixed: a car park in Zurich that stayed closed for more than a day changed from "closed" to "unknown".** It now stays "closed".
