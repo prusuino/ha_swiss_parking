@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.10.1 — 2026-12-27
 
 - **Quality scale: Platinum.** The open rules of Silver, Gold and Platinum are met: tests cover more than 95 % of the code, and the whole code is typed and checked by mypy in strict mode on every push. Entities, names, ids, attributes and settings are as before.
 - **Error messages in your language.** When a city's feed cannot be reached or is empty, the entry under *Devices & services* now says so in German, English, French or Italian.
