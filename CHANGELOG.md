@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.2 — 2027-01-01
+
+- **Fixed: one odd record could take a whole city.** A garage entry of Basel, Frauenfeld or St. Gallen in an unexpected form made every garage of that city unavailable. Such an entry is now passed over.
+- **Fixed: a chosen P+Rail station could vanish when saving the options.** The list only offered stations that had an estimate at that moment, so a chosen station without one was dropped on saving. Chosen stations now always stay in the list.
+
 ## 1.10.1 — 2026-12-27
 
 - **Quality scale: Platinum.** The open rules of Silver, Gold and Platinum are met: tests cover more than 95 % of the code, and the whole code is typed and checked by mypy in strict mode on every push. Entities, names, ids, attributes and settings are as before.

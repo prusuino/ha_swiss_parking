@@ -63,7 +63,7 @@ Choose **SBB P+Rail** in the list of cities, then the stations you want. Each st
 | `sensor.parking_sbb_p_rail_<station>` | Estimated occupancy in percent. Attributes: `level` (`low` / `medium` / `high` / `unknown`), capacity (`total`), `forecast` (the typical occupancy of the next 24 hours: a list of `time` and `occupancy_percent`), address, coordinates, link, last update. The forecast is not stored in the history. |
 | `geo_location.parking_sbb_p_rail_<station>` | Map marker, labelled with the estimate ("≈ 62 %"). |
 
-The SBB does not count cars at these car parks: the value is **an estimate**, so there is no number of free spaces. The source file is rebuilt every half hour and holds all stations (under 1 MB per download); the integration picks yours locally. Only stations with an estimate or a forecast are offered. Other stations can be chosen later under **Configure**. An estimate from a file older than three hours is not shown.
+The SBB does not count cars at these car parks: the value is **an estimate**, so there is no number of free spaces. The source file is rebuilt every half hour and holds all stations (under 1 MB per download); the integration picks yours locally. Only stations with an estimate or a forecast are offered. Other stations can be chosen later under **Configure**; a station you have already chosen stays in that list even while it has no estimate. An estimate from a file older than three hours is not shown.
 
 ## Addressing the map markers
 

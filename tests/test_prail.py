@@ -68,8 +68,8 @@ def test_old_file_is_not_shown_as_live():
 
 
 async def test_setup_options_and_entities(hass: HomeAssistant, enable_custom_integrations) -> None:
-    async def fetch(_hass, stations=None):
-        return parse_facilities(RAW, stations, NOW, NOW, ZONE)
+    async def fetch(_hass, stations=None, keep=None):
+        return parse_facilities(RAW, stations, NOW, NOW, ZONE, keep=keep or set())
 
     base = "custom_components.swiss_parking."
     with patch(base + "config_flow.async_fetch_prail", fetch), patch(base + "coordinator.async_fetch_prail", fetch):
@@ -109,3 +109,39 @@ async def test_file_unreachable_in_the_flow(hass: HomeAssistant, enable_custom_i
 def test_a_city_has_no_options() -> None:
     entry = MockConfigEntry(domain=DOMAIN, unique_id=CITY_BERN, data={CONF_CITY: CITY_BERN})
     assert not entry.supports_options
+
+
+def test_the_choice_list_keeps_a_chosen_station_without_an_estimate():
+    stations = parse_facilities(RAW, None, NOW, NOW, ZONE, keep={"b"})
+    assert set(stations) == {"a", "b", "d"}
+    assert parse_facilities(RAW, None, NOW, NOW, ZONE, keep={"c", "e", "gone"}).keys() == {"a", "d"}  # no bikes, nothing malformed
+
+
+async def test_the_options_keep_a_chosen_station_that_has_no_estimate_right_now(
+    hass: HomeAssistant, enable_custom_integrations
+) -> None:
+    """"b" has neither an estimate nor a typical week, "gone" has left the file."""
+
+    async def fetch(_hass, stations=None, keep=None):
+        return parse_facilities(RAW, stations, NOW, NOW, ZONE, keep=keep or set())
+
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=CITY_PRAIL, data={CONF_CITY: CITY_PRAIL}, options={CONF_STATIONS: ["a", "b", "gone"]}
+    )
+    entry.add_to_hass(hass)
+    base = "custom_components.swiss_parking."
+    with patch(base + "config_flow.async_fetch_prail", fetch), patch(base + "coordinator.async_fetch_prail", fetch):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        assert result["step_id"] == "init"
+        selector = next(iter(result["data_schema"].schema.values()))
+        labels = {option["value"]: option["label"] for option in selector.config["options"]}
+        assert labels == {"a": "Cully", "b": "Nowhere", "d": "Full", "gone": "gone"}
+        key = next(iter(result["data_schema"].schema))
+        assert key.default() == ["a", "b", "gone"]
+        # Saving the dialog as it opened changes nothing.
+        result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_STATIONS: key.default()})
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+        assert entry.options == {CONF_STATIONS: ["a", "b", "gone"]}

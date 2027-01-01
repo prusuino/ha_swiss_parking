@@ -28,6 +28,7 @@ from __future__ import annotations
 import logging
 import re
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone, tzinfo
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -66,6 +67,10 @@ BERN_URL = "https://www.parking-bern.ch/parkdata.xml"
 # What a feed can raise when it is down, slow or answers with something
 # unexpected. Anything else is a bug and must not be hidden as "unreachable".
 FETCH_ERRORS = (aiohttp.ClientError, OSError, ET.ParseError, ValueError, KeyError, TypeError)
+# What a single record of a JSON feed can raise when it is not what the feed
+# usually carries (null, a field of another type). Such a record is skipped;
+# the other garages of the feed stay.
+RECORD_ERRORS = (AttributeError, KeyError, TypeError, ValueError)
 
 FRAUENFELD_URL = (
     "https://data.tg.ch/api/explore/v2.1/catalog/datasets/frauenfeld-1/records"
@@ -107,6 +112,57 @@ async def _fetch_json(hass: HomeAssistant, url: str) -> dict[str, Any]:
         resp.raise_for_status()
         data: dict[str, Any] = await resp.json(content_type=None)
         return data
+
+
+def _records(data: Any, source: str) -> list[Any]:
+    """The records of an open data portal answer; ValueError if it is none."""
+    records = data.get("results") if isinstance(data, dict) else None
+    if not isinstance(records, list):
+        raise ValueError(f"{source}: the answer carries no list of records")
+    return records
+
+
+def _parse_records(
+    data: Any, source: str, parse: Callable[[dict[str, Any]], dict[str, Any] | None]
+) -> dict[str, dict[str, Any]]:
+    """Normalize the records one by one; an odd one is skipped, never fatal.
+
+    The first record of a garage wins (Frauenfeld lists the newest first)."""
+    garages: dict[str, dict[str, Any]] = {}
+    skipped = 0
+    for record in _records(data, source):
+        try:
+            garage = parse(record)
+        except RECORD_ERRORS:
+            skipped += 1
+            continue
+        if garage is not None:
+            garages.setdefault(garage["id"], garage)
+    if skipped:
+        _LOGGER.debug("%s: %d record(s) of an unexpected shape skipped", source, skipped)
+    return garages
+
+
+def _text(value: Any) -> str:
+    """A text field, stripped; "" for null and for anything that is no text."""
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _scalar(value: Any) -> str | int | float | None:
+    """An id field unchanged if it is a text or a number, else None."""
+    return value if isinstance(value, (str, int, float)) else None
+
+
+def _coordinates(value: Any) -> tuple[float | None, float | None]:
+    """(latitude, longitude) of a {"lat": ..., "lon": ...} field, else (None, None)."""
+    if not isinstance(value, dict):
+        return None, None
+    lat, lon = value.get("lat"), value.get("lon")
+    if isinstance(lat, bool) or not isinstance(lat, (int, float)):
+        return None, None
+    if isinstance(lon, bool) or not isinstance(lon, (int, float)):
+        return None, None
+    return float(lat), float(lon)
 
 
 def _int_or_none(value: Any) -> int | None:
@@ -244,30 +300,32 @@ async def fetch_zurich(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
 async def fetch_basel(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
     """Parkleitsystem Basel via the cantonal open data portal (data.bs.ch,
     dataset 100088). JSON with capacity, coordinates, address, and status."""
-    data = await _fetch_json(hass, BASEL_URL)
+    return _parse_records(await _fetch_json(hass, BASEL_URL), "Basel", _basel_garage)
 
-    garages: dict[str, dict[str, Any]] = {}
-    for entry in data.get("results", []):
-        garage_id = entry.get("id2") or entry.get("id") or slugify(entry.get("name") or "")
-        if not garage_id:
-            continue
-        coords = entry.get("geo_point_2d") or {}
-        status = {"offen": STATUS_OPEN, "geschlossen": STATUS_CLOSED}.get(
-            (entry.get("status") or "").lower(), STATUS_UNKNOWN
-        )
-        garages[garage_id] = {
-            "id": garage_id,
-            "name": entry.get("name") or entry.get("title") or garage_id,
-            "free": _int_or_none(entry.get("free")),
-            "total": _int_or_none(entry.get("total")),
-            "status": status,
-            "latitude": coords.get("lat"),
-            "longitude": coords.get("lon"),
-            "address": entry.get("address"),
-            "link": entry.get("link"),
-            "last_update": _timestamp(entry.get("published")),
-        }
-    return garages
+
+def _basel_garage(entry: dict[str, Any]) -> dict[str, Any] | None:
+    name = _text(entry.get("name"))
+    # The id as the feed gives it: it is part of the unique ids.
+    garage_id = _scalar(entry.get("id2")) or _scalar(entry.get("id")) or slugify(name)
+    if not garage_id:
+        return None
+    name = name or _text(entry.get("title"))
+    lat, lon = _coordinates(entry.get("geo_point_2d"))
+    status = {"offen": STATUS_OPEN, "geschlossen": STATUS_CLOSED}.get(
+        _text(entry.get("status")).lower(), STATUS_UNKNOWN
+    )
+    return {
+        "id": garage_id,
+        "name": name or str(garage_id),
+        "free": _int_or_none(entry.get("free")),
+        "total": _int_or_none(entry.get("total")),
+        "status": status,
+        "latitude": lat,
+        "longitude": lon,
+        "address": _text(entry.get("address")) or None,
+        "link": _text(entry.get("link")) or None,
+        "last_update": _timestamp(entry.get("published")),
+    }
 
 
 async def fetch_winterthur(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
@@ -352,61 +410,56 @@ async def fetch_frauenfeld(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
     dataset frauenfeld-1). The dataset keeps history, so the query is sorted
     newest-first and only each area's most recent record is used. Open
     surface lots rather than garages — no open/closed state."""
-    data = await _fetch_json(hass, FRAUENFELD_URL)
+    return _parse_records(await _fetch_json(hass, FRAUENFELD_URL), "Frauenfeld", _frauenfeld_garage)
 
-    garages: dict[str, dict[str, Any]] = {}
-    for entry in data.get("results", []):
-        name = (entry.get("name") or "").strip()
-        if not name:
-            continue
-        garage_id = slugify(name)
-        if garage_id in garages:
-            continue  # newest record per area wins (results are sorted)
-        coords = entry.get("koordinaten") or {}
-        garages[garage_id] = {
-            "id": garage_id,
-            "name": name,
-            "free": _int_or_none(entry.get("available_spots")),
-            "total": _int_or_none(entry.get("total_spots")),
-            "status": STATUS_OPEN,
-            "latitude": coords.get("lat"),
-            "longitude": coords.get("lon"),
-            "address": None,
-            "link": "https://data.tg.ch/explore/dataset/frauenfeld-1/",
-            "last_update": _timestamp(entry.get("timestamp")),
-        }
-    return garages
+
+def _frauenfeld_garage(entry: dict[str, Any]) -> dict[str, Any] | None:
+    name = _text(entry.get("name"))
+    if not name:
+        return None
+    lat, lon = _coordinates(entry.get("koordinaten"))
+    return {
+        "id": slugify(name),
+        "name": name,
+        "free": _int_or_none(entry.get("available_spots")),
+        "total": _int_or_none(entry.get("total_spots")),
+        "status": STATUS_OPEN,
+        "latitude": lat,
+        "longitude": lon,
+        "address": None,
+        "link": "https://data.tg.ch/explore/dataset/frauenfeld-1/",
+        "last_update": _timestamp(entry.get("timestamp")),
+    }
 
 
 async def fetch_stgallen(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
     """PLS Parkleitsystem St.Gallen AG via the city's open data portal
     (daten.stadt.sg.ch, CC BY-NC 4.0). One record per car park with status,
     capacity and coordinates. Uncounted areas have neither capacity nor count."""
-    data = await _fetch_json(hass, STGALLEN_URL)
+    return _parse_records(await _fetch_json(hass, STGALLEN_URL), "St. Gallen", _stgallen_garage)
 
-    garages: dict[str, dict[str, Any]] = {}
-    for entry in data.get("results", []):
-        name = (entry.get("ph_name") or "").strip()
-        garage_id = str(entry.get("ph_id") or "").strip() or slugify(name)
-        if not name or not garage_id:
-            continue
-        coords = entry.get("koordinaten") or {}
-        status = {"offen": STATUS_OPEN, "geschlossen": STATUS_CLOSED}.get(
-            (entry.get("ph_status") or "").lower(), STATUS_UNKNOWN
-        )
-        garages[garage_id] = {
-            "id": garage_id,
-            "name": name,
-            "free": _int_or_none(entry.get("frei")),
-            "total": _int_or_none(entry.get("anzahl_parkplatze")),
-            "status": status,
-            "latitude": coords.get("lat"),
-            "longitude": coords.get("lon"),
-            "address": None,
-            "link": "https://daten.stadt.sg.ch/explore/dataset/freie-parkplatze-in-der-stadt-stgallen-pls/",
-            "last_update": _timestamp(entry.get("letzte_aktualisierung")),
-        }
-    return garages
+
+def _stgallen_garage(entry: dict[str, Any]) -> dict[str, Any] | None:
+    name = _text(entry.get("ph_name"))
+    garage_id = str(_scalar(entry.get("ph_id")) or "").strip() or slugify(name)
+    if not name or not garage_id:
+        return None
+    lat, lon = _coordinates(entry.get("koordinaten"))
+    status = {"offen": STATUS_OPEN, "geschlossen": STATUS_CLOSED}.get(
+        _text(entry.get("ph_status")).lower(), STATUS_UNKNOWN
+    )
+    return {
+        "id": garage_id,
+        "name": name,
+        "free": _int_or_none(entry.get("frei")),
+        "total": _int_or_none(entry.get("anzahl_parkplatze")),
+        "status": status,
+        "latitude": lat,
+        "longitude": lon,
+        "address": None,
+        "link": "https://daten.stadt.sg.ch/explore/dataset/freie-parkplatze-in-der-stadt-stgallen-pls/",
+        "last_update": _timestamp(entry.get("letzte_aktualisierung")),
+    }
 
 
 CITY_FETCHERS = {
@@ -430,7 +483,8 @@ FEED_STAMPED_CITIES = frozenset({CITY_BASEL, CITY_BERN, CITY_FRAUENFELD, CITY_ST
 
 async def async_fetch_city(hass: HomeAssistant, city: str) -> dict[str, dict[str, Any]]:
     """Fetch and normalize one city's garages. Raises on network errors;
-    a single malformed garage entry is skipped, never fatal. Numbers whose
+    a single malformed record of a JSON feed is skipped, never fatal (see
+    _parse_records; the XML feeds only carry text). Numbers whose
     source timestamp is too old are withdrawn (see mark_stale)."""
     await dt_util.async_get_time_zone(SOURCE_TIME_ZONE)  # cached after the first call
     garages = await CITY_FETCHERS[city](hass)

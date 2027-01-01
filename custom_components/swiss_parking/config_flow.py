@@ -29,10 +29,16 @@ except ImportError:  # pragma: no cover - older Home Assistant
 _LOGGER = logging.getLogger(__name__)
 
 
-async def _async_probe_stations(hass: HomeAssistant) -> tuple[dict[str, dict[str, Any]], str | None]:
-    """The P+Rail stations on offer and an error key if there are none."""
+async def _async_probe_stations(
+    hass: HomeAssistant, chosen: set[str] | None = None
+) -> tuple[dict[str, dict[str, Any]], str | None]:
+    """The P+Rail stations on offer and an error key if there are none.
+
+    On offer are the stations with an estimate or a typical week, and the
+    `chosen` ones in any case.
+    """
     try:
-        stations = await async_fetch_prail(hass)
+        stations = await (async_fetch_prail(hass, keep=chosen) if chosen else async_fetch_prail(hass))
     except FETCH_ERRORS:
         return {}, "cannot_connect"
     except Exception:  # noqa: BLE001 - anything else is a bug, shown as such
@@ -145,15 +151,25 @@ class PrailOptionsFlow(OptionsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        chosen: list[str] = list(self.config_entry.options.get(CONF_STATIONS, []))
         if user_input is not None:
             if user_input[CONF_STATIONS]:
                 return self.async_create_entry(data={CONF_STATIONS: user_input[CONF_STATIONS]})
             errors["base"] = "no_stations"
         elif not self._stations:
-            self._stations, error = await _async_probe_stations(self.hass)
+            self._stations, error = await _async_probe_stations(self.hass, set(chosen))
             if error is not None:
                 return self.async_abort(reason=error)
-        current = [s for s in self.config_entry.options.get(CONF_STATIONS, []) if s in self._stations]
+            # A chosen station stays on offer even when the file has no
+            # estimate for it right now or does not list it at the moment:
+            # saving the dialog must never drop it unasked.
+            known = getattr(self.config_entry, "runtime_data", None)
+            known = (known.data if known is not None else None) or {}
+            for station_id in chosen:
+                if station_id not in self._stations:
+                    name = (known.get(station_id) or {}).get("name") or station_id
+                    self._stations[station_id] = {"id": station_id, "name": str(name)}
+        current = [s for s in chosen if s in self._stations]
         return self.async_show_form(
             step_id="init", data_schema=_stations_schema(self._stations, current), errors=errors
         )

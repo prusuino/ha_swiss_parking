@@ -72,12 +72,19 @@ def _forecast(week: dict[tuple[int, int], int], now: datetime, zone: tzinfo) -> 
 
 
 def parse_facilities(
-    raw: bytes, stations: set[str] | None, now: datetime, modified: datetime | None, zone: tzinfo
+    raw: bytes,
+    stations: set[str] | None,
+    now: datetime,
+    modified: datetime | None,
+    zone: tzinfo,
+    keep: set[str] | frozenset[str] = frozenset(),
 ) -> dict[str, dict[str, Any]]:
     """Car facilities of the file in the shape of sources.py, plus occupancy,
     level and forecast; `stations` limits it to these ids. Without it, only
-    facilities with an estimate or a typical week are returned. A malformed
-    facility is skipped. Runs in the executor."""
+    facilities with an estimate or a typical week are returned, and those in
+    `keep` (the stations already chosen, which must stay on offer whatever
+    the file says about them right now). A malformed facility is skipped.
+    Runs in the executor."""
     stale = modified is not None and now - modified > timedelta(minutes=STALE_PRAIL_MINUTES)
     facilities: dict[str, dict[str, Any]] = {}
     for feature in json.loads(raw)["features"]:
@@ -90,7 +97,7 @@ def parse_facilities(
                 continue
             occupancy = _percent(props.get("currentEstimatedOccupancy"))
             week = _typical_week(props.get("predictedForecastedOccupancy"))
-            if stations is None and occupancy is None and not week:
+            if stations is None and occupancy is None and not week and station_id not in keep:
                 continue
             level = str(props.get("currentEstimatedOccupancyLevel") or "").lower()
             address = props.get("address") or {}
@@ -121,8 +128,10 @@ def parse_facilities(
     return facilities
 
 
-async def async_fetch_prail(hass: HomeAssistant, stations: set[str] | None = None) -> dict[str, dict[str, Any]]:
-    """Download the file and reduce it. Raises on network errors."""
+async def async_fetch_prail(
+    hass: HomeAssistant, stations: set[str] | None = None, keep: set[str] | None = None
+) -> dict[str, dict[str, Any]]:
+    """Download the file and reduce it (see parse_facilities). Raises on network errors."""
     session = async_get_clientsession(hass)
     async with session.get(PRAIL_URL, timeout=ClientTimeout(total=FETCH_TIMEOUT_SECONDS)) as resp:
         resp.raise_for_status()
@@ -133,4 +142,6 @@ async def async_fetch_prail(hass: HomeAssistant, stations: set[str] | None = Non
     except (TypeError, ValueError):
         modified = None
     zone = await dt_util.async_get_time_zone(TIME_ZONE) or timezone.utc
-    return await hass.async_add_executor_job(parse_facilities, raw, stations, dt_util.utcnow(), modified, zone)
+    return await hass.async_add_executor_job(
+        parse_facilities, raw, stations, dt_util.utcnow(), modified, zone, frozenset(keep or ())
+    )

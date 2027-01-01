@@ -8,7 +8,17 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from custom_components.swiss_parking.const import STATUS_CLOSED, STATUS_OPEN, STATUS_UNKNOWN
-from custom_components.swiss_parking.sources import FEED_STAMPED_CITIES, _int_or_none, fetch_stgallen, fetch_zurich, mark_stale, parse_timestamp
+from custom_components.swiss_parking.sources import (
+    FEED_STAMPED_CITIES,
+    FETCH_ERRORS,
+    _int_or_none,
+    fetch_basel,
+    fetch_frauenfeld,
+    fetch_stgallen,
+    fetch_zurich,
+    mark_stale,
+    parse_timestamp,
+)
 
 NOW = datetime(2026, 11, 9, 10, 0, tzinfo=timezone.utc)
 
@@ -117,3 +127,53 @@ async def test_stgallen_adapter():
     assert uncounted["status"] == STATUS_CLOSED and uncounted["last_update"] is None
     assert garages["central"]["status"] == STATUS_UNKNOWN and garages["central"]["free"] == 0
     assert "stgallen" in FEED_STAMPED_CITIES
+
+
+# --- one odd record never fails the whole refresh --------------------------
+
+ODD_RECORDS = [
+    None,
+    "a string where a record belongs",
+    ["a", "list"],
+    {"name": 5, "ph_name": 5, "ph_id": 7},
+    {"id": "odd1", "id2": "odd1", "name": "Odd status", "ph_name": "Odd status", "ph_id": "odd1",
+     "status": 1, "ph_status": ["offen"]},
+    {"id": "odd2", "id2": "odd2", "name": "Odd place", "ph_name": "Odd place", "ph_id": "odd2",
+     "geo_point_2d": "47.5,7.6", "koordinaten": [47.5, 7.6]},
+]
+GOOD_RECORDS = {
+    fetch_basel: {"id2": "good", "name": "Good", "status": "offen", "free": 12, "total": 100,
+                  "geo_point_2d": {"lat": 47.5, "lon": 7.6}, "published": "2026-11-09T09:30:00+01:00"},
+    fetch_frauenfeld: {"name": "Good", "available_spots": 12, "total_spots": 100,
+                       "koordinaten": {"lat": 47.5, "lon": 8.9}, "timestamp": "2026-11-09T09:30:00+01:00"},
+    fetch_stgallen: {"ph_id": "good", "ph_name": "Good", "ph_status": "offen", "anzahl_parkplatze": 100, "frei": 12,
+                     "koordinaten": {"lat": 47.4, "lon": 9.4}, "letzte_aktualisierung": "2026-11-09T09:30:00+01:00"},
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fetcher", list(GOOD_RECORDS), ids=lambda fetcher: fetcher.__name__)
+@pytest.mark.parametrize("odd", ODD_RECORDS, ids=["null", "string", "list", "number as name", "odd status", "odd coordinates"])
+async def test_an_odd_record_is_skipped_and_the_others_stay(fetcher, odd):
+    feed = {"results": [odd, GOOD_RECORDS[fetcher]]}
+    with patch("custom_components.swiss_parking.sources._fetch_json", AsyncMock(return_value=feed)):
+        garages = await fetcher(None)
+    assert "good" in garages
+    good = garages["good"]
+    assert (good["name"], good["free"], good["total"], good["status"]) == ("Good", 12, 100, STATUS_OPEN)
+    # Whatever else came through is a complete garage with a readable name.
+    for garage in garages.values():
+        assert isinstance(garage["name"], str) and garage["name"]
+        assert garage["latitude"] is None or isinstance(garage["latitude"], float)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fetcher", list(GOOD_RECORDS), ids=lambda fetcher: fetcher.__name__)
+@pytest.mark.parametrize("feed", [["not", "an", "object"], {"results": "none"}, {"results": None}, "text", None])
+async def test_a_feed_of_another_shape_is_a_fetch_error(fetcher, feed):
+    with patch("custom_components.swiss_parking.sources._fetch_json", AsyncMock(return_value=feed)):
+        try:
+            garages = await fetcher(None)
+        except FETCH_ERRORS:
+            return
+    assert garages == {}  # no records at all: the coordinator reports an empty feed
